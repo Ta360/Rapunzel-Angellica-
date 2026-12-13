@@ -19,6 +19,15 @@ powershell -ExecutionPolicy Bypass -File .\serve.ps1
 ```
 Then open http://localhost:8765
 
+## Deploy to Azure Container Apps
+The `Dockerfile` serves `index.html` with nginx on port 80. To build it in Azure and deploy it (UK South):
+
+```powershell
+az group create -n rg-rapunzel-angellica -l uksouth
+az containerapp up --name rapunzel-angellica --resource-group rg-rapunzel-angellica --location uksouth --environment rapunzel-angellica-env --source . --ingress external --target-port 80
+```
+Run the same `az containerapp up` command again to deploy changes.
+
 ## Google sign-in setup (one time)
 1. In Google Cloud Console → APIs & Services → Credentials, create an **OAuth Client ID** of type *Web application*.
 2. Under **Authorized JavaScript origins**, add `http://localhost:8765`, plus your website address if you host it.

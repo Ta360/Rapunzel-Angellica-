@@ -36,7 +36,7 @@ Run the same `az containerapp up` command again to deploy changes.
 ## Google sign-in setup (one time)
 1. In Google Cloud Console → APIs & Services → Credentials, create an **OAuth Client ID** of type *Web application*.
 2. Under **Authorized JavaScript origins**, add `http://localhost:8765` and the live site `https://rapunzel-angellica.gentleflower-8fa845a5.uksouth.azurecontainerapps.io`.
-3. Paste the Client ID on the login page, or set `GOOGLE_CLIENT_ID` at the top of the script in `index.html`.
+3. Set the Client ID in `GOOGLE_CLIENT_ID` at the top of the script in `index.html`. It is already set for this project's live site. A Client ID is public by design; never put a client *secret* in this file.
 
 ## Where files are stored
 Uploaded photos and videos are kept **only in your browser** (IndexedDB) on the device you used. They are never uploaded to GitHub or any server.

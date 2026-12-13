@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rapunzel Angellica</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#f6f3fb; --panel:#ffffff; --text:#2a2238; --muted:#736a85; --border:#e5def0;
+    --accent:#8a4fd8; --accent-2:#e0a43a; --photos:#E53935; --videos:#43A047; --total:#1E88E5;
+    --shadow:0 4px 18px rgba(60,30,100,.08);
+  }
+  [data-theme="dark"]{
+    --bg:#15121c; --panel:#211c2b; --text:#efeaf7; --muted:#a79fb8; --border:#352e43;
+    --accent:#b48af0; --accent-2:#f0bb5c; --photos:#FF5A55; --videos:#5BC264; --total:#4DA3FF;
+    --shadow:0 4px 18px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);transition:background .25s,color .25s}
+  button{font:inherit;cursor:pointer}
+  .hidden{display:none!important}
+
+  /* Login */
+  #login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .login-card{background:var(--panel);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);padding:40px 36px;width:100%;max-width:420px;text-align:center}
+  .crown{font-size:42px}
+  .login-card h1{margin:8px 0 4px;font-size:28px}
+  .login-card p{color:var(--muted);margin:0 0 24px}
+  #gbtn{display:flex;justify-content:center;min-height:44px}
+  .cfg{margin-top:22px;text-align:left;font-size:13px;color:var(--muted)}
+  .cfg input{width:100%;padding:9px 10px;margin:6px 0;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
+  .btn{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:600}
+  .btn.ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
+  .msg{color:#d0453f;font-size:13px;margin-top:10px;min-height:1em}
+
+  /* Shell */
+  header{display:flex;align-items:center;gap:14px;padding:14px 24px;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
+  header h1{font-size:22px;margin:0;flex:1}
+  header h1 span{color:var(--accent)}
+  .user{display:flex;align-items:center;gap:8px;font-size:14px}
+  .user img{width:32px;height:32px;border-radius:50%}
+  .toggle{display:flex;border:1px solid var(--border);border-radius:999px;overflow:hidden}
+  .toggle button{border:0;background:transparent;color:var(--text);padding:6px 12px;font-size:13px}
+  .toggle button.on{background:var(--accent);color:#fff}
+  main{max-width:1200px;margin:0 auto;padding:24px;display:grid;gap:20px}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:20px}
+  .panel h2{margin:0 0 14px;font-size:17px}
+  .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+
+  .folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+  .folder{border:2px solid var(--border);border-radius:14px;padding:18px;cursor:pointer;display:flex;gap:14px;align-items:center;background:var(--bg);transition:border-color .2s,transform .15s}
+  .folder:hover{transform:translateY(-2px)}
+  .folder.active{border-color:var(--accent)}
+  .folder .ico{font-size:38px}
+  .folder b{display:block;font-size:16px}
+  .folder small{color:var(--muted)}
+
+  .drop{border:2px dashed var(--border);border-radius:12px;padding:18px;text-align:center;color:var(--muted)}
+  .drop.over{border-color:var(--accent);color:var(--accent)}
+  .progress{height:6px;background:var(--border);border-radius:9px;overflow:hidden;margin-top:10px}
+  .progress div{height:100%;width:0;background:var(--accent);transition:width .2s}
+  .sync{font-size:13px;color:var(--muted)}
+  .sync.ok{color:#2e9d5b}
+
+  .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+  .item{position:relative;border-radius:10px;overflow:hidden;background:var(--bg);border:1px solid var(--border)}
+  .item img,.item video{width:100%;height:140px;object-fit:cover;display:block;cursor:pointer;background:#000}
+  .item .meta{padding:6px 8px;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item .del{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:6px;padding:2px 7px;font-size:12px}
+  .empty{color:var(--muted);text-align:center;padding:30px;grid-column:1/-1}
+
+  .chart-wrap{position:relative;height:320px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px;border-bottom:1px solid var(--border)}
+  th{color:var(--muted);font-weight:600}
+  .tag{padding:2px 8px;border-radius:999px;font-size:12px;color:#fff}
+  .tag.p{background:var(--photos)} .tag.v{background:var(--videos)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+  .stat{background:var(--bg);border-radius:10px;padding:12px}
+  .stat b{font-size:22px;display:block}
+  .stat small{color:var(--muted)}
+
+  .colors{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+  .color-row{display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:10px;padding:10px}
+  .color-row label{flex:1;font-size:13px}
+  .color-row input[type=color]{width:34px;height:30px;border:0;padding:0;background:none;cursor:pointer}
+  .color-row input[type=text]{width:84px;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-family:Consolas,monospace;text-transform:uppercase}
+  .color-row input.bad{border-color:#d0453f}
+  #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:20;padding:30px}
+  #lightbox img,#lightbox video{max-width:100%;max-height:90vh;border-radius:8px}
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN PAGE ============ -->
+<section id="login">
+  <div class="login-card">
+    <div class="crown">👑</div>
+    <h1>Rapunzel Angellica</h1>
+    <p>Sign in with your Google account to open the dashboard</p>
+    <div id="gbtn"></div>
+    <div class="msg" id="loginMsg"></div>
+    <div class="cfg" id="cfgBox">
+      <label>Google OAuth Client ID (one-time setup)</label>
+      <input id="clientIdInput" placeholder="xxxxxxxx.apps.googleusercontent.com">
+      <div class="row">
+        <button class="btn" id="saveClientId">Save &amp; show Google button</button>
+      </div>
+    </div>
+    <div style="margin-top:18px">
+      <button class="btn ghost" id="previewBtn">👀 Preview without login</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ DASHBOARD ============ -->
+<section id="app" class="hidden">
+  <header>
+    <h1>👑 <span>Rapunzel Angellica</span> Dashboard</h1>
+    <div class="toggle" title="Theme">
+      <button id="dayBtn">☀️ Day</button>
+      <button id="nightBtn">🌙 Night</button>
+    </div>
+    <div class="user"><img id="uPic" alt=""><span id="uName"></span></div>
+    <button class="btn ghost" id="logoutBtn">Logout</button>
+  </header>
+
+  <main>
+    <!-- Folders -->
+    <div class="panel">
+      <h2>Folders</h2>
+      <div class="folders">
+        <div class="folder" data-folder="Photos">
+          <div class="ico">🖼️</div>
+          <div><b>Photos</b><small id="cnt-Photos">0 files</small></div>
+        </div>
+        <div class="folder" data-folder="Long Hair Videos">
+          <div class="ico">🎬</div>
+          <div><b>Long Hair Videos</b><small id="cnt-Long Hair Videos">0 files</small></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Browse / upload -->
+    <div class="panel">
+      <h2>Upload</h2>
+      <div class="drop" id="drop">
+        <div class="row" style="justify-content:center">
+          <button class="btn" id="browseBtn">📂 Browse</button>
+          <span>or drag &amp; drop photos / videos here</span>
+        </div>
+        <input type="file" id="fileInput" accept="image/*,video/*" multiple hidden>
+        <div class="progress"><div id="bar"></div></div>
+      </div>
+      <p class="sync" id="syncStatus">Photos go to <b>Photos</b>, videos go to <b>Long Hair Videos</b> automatically.</p>
+    </div>
+
+    <!-- Gallery of the opened folder -->
+    <div class="panel">
+      <h2 id="galleryTitle">Open a folder to see its files</h2>
+      <div class="gallery" id="gallery"></div>
+    </div>
+
+    <!-- Activity graph -->
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <h2 style="margin:0">Folder activity</h2>
+        <div class="toggle" id="rangeToggle">
+          <button data-range="time">Time</button>
+          <button data-range="date" class="on">Date</button>
+          <button data-range="month">Month</button>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="sOpens">0</b><small>Folder opens</small></div>
+        <div class="stat"><b id="sUploads">0</b><small>Files uploaded</small></div>
+        <div class="stat"><b id="sLast">—</b><small>Last folder accessed</small></div>
+      </div>
+      <div class="chart-wrap"><canvas id="chart"></canvas></div>
+    </div>
+
+    <!-- Activity log -->
+    <div class="panel">
+      <h2>Recent activity</h2>
+      <table>
+        <thead><tr><th>Folder</th><th>Action</th><th>Date</th><th>Time</th><th>Month</th></tr></thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Colours (hex) -->
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <h2 style="margin:0">Colours (hex) — <span id="colorThemeName">Day</span> mode</h2>
+        <button class="btn ghost" id="resetColors">Reset to default</button>
+      </div>
+      <div class="colors" id="colorInputs"></div>
+    </div>
+  </main>
+</section>
+
+<div id="lightbox" class="hidden"></div>
+
+<script>
+/* ---------------------------------------------------------------
+   SETTINGS: paste your Google OAuth Client ID here, or enter it
+   once on the login page (it is saved in this browser).
+---------------------------------------------------------------- */
+const GOOGLE_CLIENT_ID = "";
+
+const FOLDERS = ["Photos", "Long Hair Videos"];
+const $ = id => document.getElementById(id);
+let currentFolder = null, range = "date", chart = null, objectUrls = [];
+
+/* ---------------- Custom hex colours (saved separately for Day and Night) ---------------- */
+const COLOR_VARS = [
+  ["--accent", "Dashboard accent"], ["--bg", "Background"], ["--panel", "Panels"],
+  ["--text", "Text"], ["--photos", "Graph: Photos"], ["--videos", "Graph: Long Hair Videos"], ["--total", "Graph: Total"]
+];
+const root = document.documentElement;
+const savedColors = () => JSON.parse(localStorage.getItem("ra_colors") || "{}");
+function normHex(v){
+  v = v.trim().replace(/^#?/, "#");
+  if (/^#[0-9a-f]{3}$/i.test(v)) v = "#" + [...v.slice(1)].map(c => c + c).join("");
+  return /^#[0-9a-f]{6}$/i.test(v) ? v.toUpperCase() : null;
+}
+function applyColors(){
+  const c = savedColors()[root.dataset.theme] || {};
+  COLOR_VARS.forEach(([v]) => c[v] ? root.style.setProperty(v, c[v]) : root.style.removeProperty(v));
+  renderColorInputs();
+}
+function saveColor(v, hex){
+  const all = savedColors(), t = root.dataset.theme;
+  (all[t] = all[t] || {})[v] = hex;
+  localStorage.setItem("ra_colors", JSON.stringify(all));
+  applyColors(); if (chart) drawChart();
+}
+function renderColorInputs(){
+  $("colorThemeName").textContent = root.dataset.theme === "dark" ? "Night" : "Day";
+  const box = $("colorInputs"); box.innerHTML = "";
+  const css = getComputedStyle(root);
+  COLOR_VARS.forEach(([v, label]) => {
+    const hex = normHex(css.getPropertyValue(v)) || "#000000";
+    const row = document.createElement("div"); row.className = "color-row";
+    row.innerHTML = `<label></label><input type="color"><input type="text" maxlength="7">`;
+    row.querySelector("label").textContent = label;
+    const pick = row.querySelector("[type=color]"), txt = row.querySelector("[type=text]");
+    pick.value = hex.toLowerCase(); txt.value = hex;
+    pick.oninput = () => { txt.value = pick.value.toUpperCase(); root.style.setProperty(v, pick.value); if (chart) drawChart(); };
+    pick.onchange = () => saveColor(v, pick.value.toUpperCase());
+    txt.onkeydown = e => { if (e.key === "Enter") txt.blur(); };
+    txt.onchange = () => { const h = normHex(txt.value); txt.classList.toggle("bad", !h); if (h) saveColor(v, h); };
+    box.appendChild(row);
+  });
+}
+$("resetColors").onclick = () => {
+  const all = savedColors(); delete all[root.dataset.theme];
+  localStorage.setItem("ra_colors", JSON.stringify(all));
+  applyColors(); if (chart) drawChart();
+};
+
+/* ---------------- Theme (Day / Night) ---------------- */
+function setTheme(t){
+  document.documentElement.dataset.theme = t;
+  localStorage.setItem("ra_theme", t);
+  applyColors();
+  $("dayBtn").classList.toggle("on", t === "light");
+  $("nightBtn").classList.toggle("on", t === "dark");
+  if (chart) drawChart();
+}
+$("dayBtn").onclick = () => setTheme("light");
+$("nightBtn").onclick = () => setTheme("dark");
+setTheme(localStorage.getItem("ra_theme") || "light");
+
+/* ---------------- Google login ---------------- */
+function clientId(){ return GOOGLE_CLIENT_ID || localStorage.getItem("ra_client_id") || ""; }
+
+function decodeJwt(token){
+  const b = token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");
+  return JSON.parse(decodeURIComponent(atob(b).split("").map(c => "%" + ("00"+c.charCodeAt(0).toString(16)).slice(-2)).join("")));
+}
+
+function onGoogleCredential(resp){
+  const p = decodeJwt(resp.credential);
+  const user = { name: p.name, email: p.email, picture: p.picture };
+  localStorage.setItem("ra_user", JSON.stringify(user));
+  showApp(user);
+}
+
+function initGoogle(){
+  const id = clientId();
+  $("cfgBox").classList.toggle("hidden", !!id);
+  if (!id) { $("loginMsg").textContent = "Add your Google Client ID below to enable sign-in."; return; }
+  if (location.protocol === "file:") {
+    $("loginMsg").textContent = "Google sign-in needs the page served over http://localhost (see README).";
+  }
+  const tryInit = () => {
+    if (!window.google?.accounts?.id) return setTimeout(tryInit, 200);
+    google.accounts.id.initialize({ client_id: id, callback: onGoogleCredential });
+    google.accounts.id.renderButton($("gbtn"), { theme: "filled_blue", size: "large", shape: "pill", text: "signin_with" });
+  };
+  tryInit();
+}
+$("saveClientId").onclick = () => {
+  const v = $("clientIdInput").value.trim();
+  if (!v.endsWith(".apps.googleusercontent.com")) { $("loginMsg").textContent = "That doesn't look like a Google Client ID."; return; }
+  localStorage.setItem("ra_client_id", v); $("loginMsg").textContent = ""; initGoogle();
+};
+// Preview mode: opens the dashboard without Google; not remembered after reload.
+$("previewBtn").onclick = () => showApp({ name: "Guest (preview)" });
+$("logoutBtn").onclick = () => {
+  localStorage.removeItem("ra_user");
+  window.google?.accounts?.id?.disableAutoSelect();
+  location.reload();
+};
+
+function showApp(user){
+  $("login").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  $("uName").textContent = user.name || user.email;
+  if (user.picture) $("uPic").src = user.picture; else $("uPic").remove();
+  refreshAll();
+}
+
+/* ---------------- Storage (IndexedDB) ---------------- */
+let dbp = new Promise((res, rej) => {
+  const r = indexedDB.open("rapunzel_angellica", 1);
+  r.onupgradeneeded = () => {
+    const db = r.result;
+    db.createObjectStore("files", { keyPath: "id", autoIncrement: true }).createIndex("folder", "folder");
+    db.createObjectStore("log", { keyPath: "id", autoIncrement: true });
+  };
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+async function tx(store, mode, fn){
+  const db = await dbp;
+  return new Promise((res, rej) => {
+    const t = db.transaction(store, mode), s = t.objectStore(store);
+    const out = fn(s); t.oncomplete = () => res(out?.result ?? out); t.onerror = () => rej(t.error);
+  });
+}
+const allFiles = () => tx("files", "readonly", s => s.getAll());
+const allLog = () => tx("log", "readonly", s => s.getAll());
+const addLog = (folder, action) => tx("log", "readwrite", s => s.add({ folder, action, at: Date.now() }));
+
+/* ---------------- Upload & auto-sort ---------------- */
+function folderFor(file){
+  if (file.type.startsWith("image/")) return "Photos";
+  if (file.type.startsWith("video/")) return "Long Hair Videos";
+  return null;
+}
+async function upload(files){
+  files = [...files];
+  const ok = files.filter(folderFor), skipped = files.length - ok.length;
+  if (!ok.length) { setSync(`No photos or videos selected.`, false); return; }
+  setSync(`Syncing ${ok.length} file(s)…`, false);
+  let done = 0;
+  for (const f of ok) {
+    const folder = folderFor(f);
+    await tx("files", "readwrite", s => s.add({ folder, name: f.name, type: f.type, size: f.size, blob: f, at: Date.now() }));
+    await addLog(folder, "Upload");
+    $("bar").style.width = (++done / ok.length * 100) + "%";
+  }
+  const p = ok.filter(f => folderFor(f) === "Photos").length;
+  setSync(`✔ Synced: ${p} photo(s) → Photos, ${ok.length - p} video(s) → Long Hair Videos` + (skipped ? ` · ${skipped} unsupported file(s) skipped` : ""), true);
+  setTimeout(() => $("bar").style.width = "0", 1200);
+  await refreshAll();
+}
+function setSync(t, ok){ $("syncStatus").textContent = t; $("syncStatus").classList.toggle("ok", ok); }
+
+$("browseBtn").onclick = () => $("fileInput").click();
+$("fileInput").onchange = e => { upload(e.target.files); e.target.value = ""; };
+const drop = $("drop");
+["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => upload(e.dataTransfer.files));
+
+/* ---------------- Folders & gallery ---------------- */
+document.querySelectorAll(".folder").forEach(el => el.onclick = async () => {
+  currentFolder = el.dataset.folder;
+  await addLog(currentFolder, "Opened");
+  refreshAll();
+});
+
+async function renderGallery(files){
+  document.querySelectorAll(".folder").forEach(el => el.classList.toggle("active", el.dataset.folder === currentFolder));
+  objectUrls.forEach(URL.revokeObjectURL); objectUrls = [];
+  const g = $("gallery"); g.innerHTML = "";
+  if (!currentFolder) return;
+  const list = files.filter(f => f.folder === currentFolder).sort((a,b) => b.at - a.at);
+  $("galleryTitle").textContent = `📁 ${currentFolder} (${list.length})`;
+  if (!list.length) { g.innerHTML = `<div class="empty">This folder is empty. Use Browse to add files.</div>`; return; }
+  for (const f of list) {
+    const url = URL.createObjectURL(f.blob); objectUrls.push(url);
+    const d = document.createElement("div"); d.className = "item";
+    const media = f.type.startsWith("image/") ? `<img src="${url}" alt="">` : `<video src="${url}" muted preload="metadata"></video>`;
+    d.innerHTML = `${media}<button class="del" title="Delete">✕</button><div class="meta"></div>`;
+    d.querySelector(".meta").textContent = `${f.name} · ${new Date(f.at).toLocaleDateString()}`;
+    d.querySelector("img,video").onclick = () => openLightbox(f, url);
+    d.querySelector(".del").onclick = async () => {
+      if (!confirm(`Delete "${f.name}"?`)) return;
+      await tx("files", "readwrite", s => s.delete(f.id));
+      await addLog(f.folder, "Deleted"); refreshAll();
+    };
+    g.appendChild(d);
+  }
+}
+function openLightbox(f, url){
+  const lb = $("lightbox");
+  lb.innerHTML = f.type.startsWith("image/") ? `<img src="${url}">` : `<video src="${url}" controls autoplay></video>`;
+  lb.classList.remove("hidden");
+}
+$("lightbox").onclick = e => { if (e.target.id === "lightbox") { e.currentTarget.innerHTML = ""; e.currentTarget.classList.add("hidden"); } };
+
+/* ---------------- Activity chart & log ---------------- */
+document.querySelectorAll("#rangeToggle button").forEach(b => b.onclick = () => {
+  range = b.dataset.range;
+  document.querySelectorAll("#rangeToggle button").forEach(x => x.classList.toggle("on", x === b));
+  drawChart();
+});
+
+let logCache = [];
+function bucketKey(ts){
+  const d = new Date(ts);
+  if (range === "time") return String(d.getHours()).padStart(2,"0") + ":00";
+  if (range === "month") return d.toLocaleString(undefined, { month: "short", year: "numeric" });
+  return d.toLocaleDateString(undefined, { day: "2-digit", month: "short" });
+}
+function buckets(){
+  if (range === "time") return Array.from({length:24}, (_,h) => String(h).padStart(2,"0") + ":00");
+  const keys = [], now = new Date();
+  if (range === "month") for (let i = 11; i >= 0; i--) keys.push(bucketKey(new Date(now.getFullYear(), now.getMonth() - i, 1)));
+  else for (let i = 13; i >= 0; i--) keys.push(bucketKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)));
+  return keys;
+}
+function drawChart(){
+  const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
+  const labels = buckets();
+  const datasets = FOLDERS.map((folder, i) => ({
+    label: folder,
+    data: labels.map(k => logCache.filter(l => l.folder === folder && bucketKey(l.at) === k).length),
+    backgroundColor: v(i ? "--videos" : "--photos"),
+    borderRadius: 4, maxBarThickness: 28, stack: "folders", order: 2
+  }));
+  // Blue line: total activity across both folders
+  datasets.push({
+    type: "line", label: "Total", stack: "total", order: 1,
+    data: labels.map((_, j) => datasets[0].data[j] + datasets[1].data[j]),
+    borderColor: v("--total"), backgroundColor: v("--total"),
+    borderWidth: 2, pointRadius: 3, tension: 0.3
+  });
+  if (chart) chart.destroy();
+  Chart.defaults.color = v("--muted");
+  chart = new Chart($("chart"), {
+    type: "bar", data: { labels, datasets },
+    options: {
+      maintainAspectRatio: false,
+      plugins: { legend: { position: "top" },
+        tooltip: { callbacks: { footer: () => range === "time" ? "Hour of day (all dates)" : "" } } },
+      scales: {
+        x: { stacked: true, grid: { display: false } },
+        y: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, grid: { color: v("--border") },
+             title: { display: true, text: "Times accessed" } }
+      }
+    }
+  });
+}
+function renderLog(){
+  const rows = [...logCache].sort((a,b) => b.at - a.at).slice(0, 25);
+  $("logBody").innerHTML = rows.length ? "" : `<tr><td colspan="5" class="empty">No activity yet</td></tr>`;
+  for (const l of rows) {
+    const d = new Date(l.at), tr = document.createElement("tr");
+    tr.innerHTML = `<td><span class="tag ${l.folder === "Photos" ? "p" : "v"}"></span></td><td>${l.action}</td>
+      <td>${d.toLocaleDateString()}</td><td>${d.toLocaleTimeString()}</td><td>${d.toLocaleString(undefined,{month:"long"})}</td>`;
+    tr.querySelector(".tag").textContent = l.folder;
+    $("logBody").appendChild(tr);
+  }
+  const opens = logCache.filter(l => l.action === "Opened");
+  $("sOpens").textContent = opens.length;
+  $("sUploads").textContent = logCache.filter(l => l.action === "Upload").length;
+  $("sLast").textContent = opens.length ? opens.sort((a,b) => b.at - a.at)[0].folder : "—";
+}
+
+async function refreshAll(){
+  const [files, log] = await Promise.all([allFiles(), allLog()]);
+  logCache = log;
+  FOLDERS.forEach(f => { const n = files.filter(x => x.folder === f).length; $("cnt-" + f).textContent = `${n} file${n === 1 ? "" : "s"}`; });
+  await renderGallery(files);
+  renderLog(); drawChart();
+}
+
+/* ---------------- Start ---------------- */
+const saved = localStorage.getItem("ra_user");
+if (saved) showApp(JSON.parse(saved)); else initGoogle();
+</script>
+</body>
+</html>

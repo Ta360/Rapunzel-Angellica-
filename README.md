@@ -2,6 +2,11 @@
 
 A single-page media dashboard with Google sign-in, two folders, uploads, an activity graph and Day / Night mode.
 
+## 🔗 Live site
+**https://rapunzel-angellica.gentleflower-8fa845a5.uksouth.azurecontainerapps.io/**
+
+Hosted on Azure Container Apps in the **UK South** region (resource group `rg-rapunzel-angellica`). Use **Preview without login** until Google sign-in is set up for this address (see below).
+
 ## Features
 - **Google login page.** Sign in with a Google account, or use **Preview without login**.
 - **Two folders:** 🖼️ **Photos** and 🎬 **Long Hair Videos**.
@@ -30,7 +35,7 @@ Run the same `az containerapp up` command again to deploy changes.
 
 ## Google sign-in setup (one time)
 1. In Google Cloud Console → APIs & Services → Credentials, create an **OAuth Client ID** of type *Web application*.
-2. Under **Authorized JavaScript origins**, add `http://localhost:8765`, plus your website address if you host it.
+2. Under **Authorized JavaScript origins**, add `http://localhost:8765` and the live site `https://rapunzel-angellica.gentleflower-8fa845a5.uksouth.azurecontainerapps.io`.
 3. Paste the Client ID on the login page, or set `GOOGLE_CLIENT_ID` at the top of the script in `index.html`.
 
 ## Where files are stored

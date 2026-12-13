@@ -1,4 +1,11 @@
-# Serves the Rapunzel Angellica dashboard with nginx on port 80
-FROM nginx:1.27-alpine
-COPY index.html /usr/share/nginx/html/index.html
-EXPOSE 80
+# Rapunzel Angellica: Node.js backend + dashboard page, listens on port 8080
+FROM node:20-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package.json ./
+RUN npm install --omit=dev --no-audit --no-fund
+COPY server.js ./
+COPY public ./public
+USER node
+EXPOSE 8080
+CMD ["node", "server.js"]

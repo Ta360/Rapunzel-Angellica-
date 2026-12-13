@@ -1,6 +1,6 @@
-# Serves the Rapunzel Angellica dashboard at http://localhost:8765
+# Serves the dashboard page at http://localhost:8765 (this-device storage only; cloud sync needs server.js)
 # Run:  powershell -ExecutionPolicy Bypass -File serve.ps1
-$root = $PSScriptRoot
+$root = Join-Path $PSScriptRoot "public"
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:8765/")
 $listener.Start()

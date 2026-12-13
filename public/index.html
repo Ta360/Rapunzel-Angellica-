@@ -39,6 +39,7 @@
   header{display:flex;align-items:center;gap:14px;padding:14px 24px;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
   header h1{font-size:22px;margin:0;flex:1}
   header h1 span{color:var(--accent)}
+  .badge{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--bg);border:1px solid var(--border);color:var(--muted);white-space:nowrap}
   .user{display:flex;align-items:center;gap:8px;font-size:14px}
   .user img{width:32px;height:32px;border-radius:50%}
   .toggle{display:flex;border:1px solid var(--border);border-radius:999px;overflow:hidden}
@@ -119,6 +120,7 @@
 <section id="app" class="hidden">
   <header>
     <h1>👑 <span>Rapunzel Angellica</span> Dashboard</h1>
+    <span class="badge" id="modeBadge"></span>
     <div class="toggle" title="Theme">
       <button id="dayBtn">☀️ Day</button>
       <button id="nightBtn">🌙 Night</button>
@@ -155,6 +157,10 @@
         <div class="progress"><div id="bar"></div></div>
       </div>
       <p class="sync" id="syncStatus">Photos go to <b>Photos</b>, videos go to <b>Long Hair Videos</b> automatically.</p>
+      <div class="row" style="justify-content:space-between">
+        <button class="btn ghost hidden" id="migrateBtn"></button>
+        <small class="sync" id="lastSync"></small>
+      </div>
     </div>
 
     <!-- Gallery of the opened folder -->
@@ -282,7 +288,14 @@ function decodeJwt(token){
   return JSON.parse(decodeURIComponent(atob(b).split("").map(c => "%" + ("00"+c.charCodeAt(0).toString(16)).slice(-2)).join("")));
 }
 
-function onGoogleCredential(resp){
+async function onGoogleCredential(resp){
+  if (MODE === "cloud") {
+    // The server checks the Google token and that this account is allowed, then sets a session cookie.
+    $("loginMsg").textContent = "Signing in…";
+    try { showApp(await api("/api/login", { method: "POST", body: JSON.stringify({ credential: resp.credential }) })); $("loginMsg").textContent = ""; }
+    catch (e) { $("loginMsg").textContent = e.message; }
+    return;
+  }
   const p = decodeJwt(resp.credential);
   const user = { name: p.name, email: p.email, picture: p.picture };
   localStorage.setItem("ra_user", JSON.stringify(user));
@@ -290,7 +303,7 @@ function onGoogleCredential(resp){
 }
 
 function initGoogle(){
-  const id = clientId();
+  const id = MODE === "cloud" ? serverClientId : clientId();
   $("cfgBox").classList.toggle("hidden", !!id);
   if (!id) { $("loginMsg").textContent = "Add your Google Client ID below to enable sign-in."; return; }
   if (location.protocol === "file:") {
@@ -308,10 +321,11 @@ $("saveClientId").onclick = () => {
   if (!v.endsWith(".apps.googleusercontent.com")) { $("loginMsg").textContent = "That doesn't look like a Google Client ID."; return; }
   localStorage.setItem("ra_client_id", v); $("loginMsg").textContent = ""; initGoogle();
 };
-// Preview mode: opens the dashboard without Google; not remembered after reload.
-$("previewBtn").onclick = () => showApp({ name: "Guest (preview)" });
-$("logoutBtn").onclick = () => {
+// Preview mode: opens the dashboard without Google, using this device's storage only; not remembered after reload.
+$("previewBtn").onclick = () => { MODE = "local"; showApp({ name: "Guest (preview)" }); };
+$("logoutBtn").onclick = async () => {
   localStorage.removeItem("ra_user");
+  if (MODE === "cloud") await fetch("/api/logout", { method: "POST" }).catch(() => {});
   window.google?.accounts?.id?.disableAutoSelect();
   location.reload();
 };
@@ -321,10 +335,82 @@ function showApp(user){
   $("app").classList.remove("hidden");
   $("uName").textContent = user.name || user.email;
   if (user.picture) $("uPic").src = user.picture; else $("uPic").remove();
+  $("modeBadge").textContent = MODE === "cloud" ? "☁️ Azure sync" : "💾 This device only";
+  $("modeBadge").title = MODE === "cloud" ? "Files are stored in Azure Blob Storage and sync to every device you sign in on" : "Preview: files stay in this browser. Sign in with Google to sync.";
+  setSync(MODE === "cloud" ? "Photos go to Photos, videos go to Long Hair Videos, and everything syncs to all your devices through Azure." : "Preview mode: files stay on this device. Sign in with Google to sync across devices.", false);
   refreshAll();
+  if (MODE === "cloud") startAutoSync();
 }
 
-/* ---------------- Storage (IndexedDB) ---------------- */
+/* ---------------- Cloud storage (Azure Blob via the server) ---------------- */
+let MODE = "local", serverClientId = "";
+async function api(path, opts = {}){
+  const r = await fetch(path, { credentials: "same-origin", headers: { "Content-Type": "application/json" }, ...opts });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== "/api/login" && path !== "/api/me") { sessionExpired(); }
+  if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
+  return data;
+}
+function sessionExpired(){
+  stopAutoSync();
+  $("app").classList.add("hidden"); $("login").classList.remove("hidden");
+  $("loginMsg").textContent = "Your session ended. Please sign in again.";
+  initGoogle();
+}
+// Keep each file's view link for 40 min so thumbnails don't reload on every sync.
+const urlCache = new Map();
+async function cloudFiles(){
+  const list = await api("/api/files"), now = Date.now();
+  for (const f of list) {
+    const c = urlCache.get(f.id);
+    if (c && now - c.t < 40 * 60e3) f.url = c.url; else urlCache.set(f.id, { url: f.url, t: now });
+  }
+  return list;
+}
+function putWithProgress(url, headers, file, onProgress){
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest();
+    x.open("PUT", url);
+    Object.entries(headers).forEach(([k, v]) => x.setRequestHeader(k, v));
+    x.upload.onprogress = e => e.lengthComputable && onProgress(e.loaded / e.total);
+    x.onload = () => x.status < 300 ? res() : rej(new Error(`Upload failed (${x.status})`));
+    x.onerror = () => rej(new Error("Upload failed: network error"));
+    x.send(file);
+  });
+}
+async function cloudUpload(file, onProgress){
+  const t = await api("/api/upload-url", { method: "POST", body: JSON.stringify({ name: file.name, type: file.type, size: file.size }) });
+  await putWithProgress(t.url, t.headers, file, onProgress);
+  await api("/api/log", { method: "POST", body: JSON.stringify({ folder: t.folder, action: "Upload" }) });
+}
+
+let syncTimer = null;
+function startAutoSync(){
+  stopAutoSync();
+  syncTimer = setInterval(() => { if (!document.hidden) refreshAll(); }, 30000);
+}
+function stopAutoSync(){ clearInterval(syncTimer); syncTimer = null; }
+document.addEventListener("visibilitychange", () => { if (!document.hidden && syncTimer) refreshAll(); });
+
+/* ---- One storage interface; MODE picks Azure ("cloud") or this browser ("local") ---- */
+const listFiles = () => MODE === "cloud" ? cloudFiles() : localFiles();
+const listLog = () => MODE === "cloud" ? api("/api/log") : localLog();
+const addLog = (folder, action) => MODE === "cloud"
+  ? api("/api/log", { method: "POST", body: JSON.stringify({ folder, action }) })
+  : localAddLog(folder, action);
+async function uploadOne(file, onProgress){
+  if (MODE === "cloud") return cloudUpload(file, onProgress);
+  const folder = folderFor(file);
+  await tx("files", "readwrite", s => s.add({ folder, name: file.name, type: file.type, size: file.size, blob: file, at: Date.now() }));
+  await localAddLog(folder, "Upload"); onProgress(1);
+}
+async function removeFile(f){
+  if (MODE === "cloud") { await api("/api/files?id=" + encodeURIComponent(f.id), { method: "DELETE" }); urlCache.delete(f.id); return; }
+  await tx("files", "readwrite", s => s.delete(f.id));
+  await localAddLog(f.folder, "Deleted");
+}
+
+/* ---------------- This-device storage (IndexedDB) ---------------- */
 let dbp = new Promise((res, rej) => {
   const r = indexedDB.open("rapunzel_angellica", 1);
   r.onupgradeneeded = () => {
@@ -341,9 +427,9 @@ async function tx(store, mode, fn){
     const out = fn(s); t.oncomplete = () => res(out?.result ?? out); t.onerror = () => rej(t.error);
   });
 }
-const allFiles = () => tx("files", "readonly", s => s.getAll());
-const allLog = () => tx("log", "readonly", s => s.getAll());
-const addLog = (folder, action) => tx("log", "readwrite", s => s.add({ folder, action, at: Date.now() }));
+const localFiles = () => tx("files", "readonly", s => s.getAll());
+const localLog = () => tx("log", "readonly", s => s.getAll());
+const localAddLog = (folder, action) => tx("log", "readwrite", s => s.add({ folder, action, at: Date.now() }));
 
 /* ---------------- Upload & auto-sort ---------------- */
 function folderFor(file){
@@ -355,19 +441,44 @@ async function upload(files){
   files = [...files];
   const ok = files.filter(folderFor), skipped = files.length - ok.length;
   if (!ok.length) { setSync(`No photos or videos selected.`, false); return; }
-  setSync(`Syncing ${ok.length} file(s)…`, false);
-  let done = 0;
-  for (const f of ok) {
-    const folder = folderFor(f);
-    await tx("files", "readwrite", s => s.add({ folder, name: f.name, type: f.type, size: f.size, blob: f, at: Date.now() }));
-    await addLog(folder, "Upload");
-    $("bar").style.width = (++done / ok.length * 100) + "%";
+  // Progress is weighted by file size, so big videos move the bar proportionally.
+  const total = ok.reduce((n, f) => n + f.size, 0) || 1;
+  let doneBytes = 0;
+  const failed = [], good = [];
+  for (const [i, f] of ok.entries()) {
+    setSync(`${MODE === "cloud" ? "Uploading to Azure" : "Saving"} ${i + 1} of ${ok.length}: ${f.name}…`, false);
+    try {
+      await uploadOne(f, p => $("bar").style.width = ((doneBytes + p * f.size) / total * 100) + "%");
+      good.push(f);
+    } catch (e) { failed.push(`${f.name} (${e.message})`); }
+    doneBytes += f.size;
   }
-  const p = ok.filter(f => folderFor(f) === "Photos").length;
-  setSync(`✔ Synced: ${p} photo(s) → Photos, ${ok.length - p} video(s) → Long Hair Videos` + (skipped ? ` · ${skipped} unsupported file(s) skipped` : ""), true);
+  const p = good.filter(f => folderFor(f) === "Photos").length;
+  setSync(`✔ Synced: ${p} photo(s) → Photos, ${good.length - p} video(s) → Long Hair Videos`
+    + (skipped ? ` · ${skipped} unsupported file(s) skipped` : "")
+    + (failed.length ? ` · ✖ Failed: ${failed.join(", ")}` : ""), !failed.length);
   setTimeout(() => $("bar").style.width = "0", 1200);
   await refreshAll();
 }
+
+/* Move files saved on this device (before cloud sync existed) up to Azure. */
+async function migrateLocal(){
+  const files = await localFiles();
+  if (!files.length) return;
+  $("migrateBtn").disabled = true;
+  let n = 0;
+  for (const f of files) {
+    setSync(`Moving ${++n} of ${files.length} to Azure: ${f.name}…`, false);
+    const file = new File([f.blob], f.name, { type: f.type });
+    await cloudUpload(file, p => $("bar").style.width = ((n - 1 + p) / files.length * 100) + "%");
+    await tx("files", "readwrite", s => s.delete(f.id));
+  }
+  setSync(`✔ Moved ${files.length} file(s) from this device to Azure.`, true);
+  setTimeout(() => $("bar").style.width = "0", 1200);
+  $("migrateBtn").disabled = false;
+  await refreshAll();
+}
+$("migrateBtn").onclick = () => migrateLocal().catch(e => { setSync("✖ " + e.message, false); $("migrateBtn").disabled = false; });
 function setSync(t, ok){ $("syncStatus").textContent = t; $("syncStatus").classList.toggle("ok", ok); }
 
 $("browseBtn").onclick = () => $("fileInput").click();
@@ -380,29 +491,35 @@ drop.addEventListener("drop", e => upload(e.dataTransfer.files));
 /* ---------------- Folders & gallery ---------------- */
 document.querySelectorAll(".folder").forEach(el => el.onclick = async () => {
   currentFolder = el.dataset.folder;
-  await addLog(currentFolder, "Opened");
+  try { await addLog(currentFolder, "Opened"); } catch {}
   refreshAll();
 });
 
+let gallerySig = "";
 async function renderGallery(files){
   document.querySelectorAll(".folder").forEach(el => el.classList.toggle("active", el.dataset.folder === currentFolder));
-  objectUrls.forEach(URL.revokeObjectURL); objectUrls = [];
-  const g = $("gallery"); g.innerHTML = "";
   if (!currentFolder) return;
   const list = files.filter(f => f.folder === currentFolder).sort((a,b) => b.at - a.at);
+  // Only rebuild when the folder or its files changed, so auto-sync doesn't make thumbnails flicker.
+  const sig = currentFolder + "|" + list.map(f => f.id + "@" + (f.url || "")).join(",") + "|" + MODE;
+  if (sig === gallerySig) return;
+  gallerySig = sig;
+  objectUrls.forEach(URL.revokeObjectURL); objectUrls = [];
+  const g = $("gallery"); g.innerHTML = "";
   $("galleryTitle").textContent = `📁 ${currentFolder} (${list.length})`;
   if (!list.length) { g.innerHTML = `<div class="empty">This folder is empty. Use Browse to add files.</div>`; return; }
   for (const f of list) {
-    const url = URL.createObjectURL(f.blob); objectUrls.push(url);
+    let url = f.url;
+    if (!url) { url = URL.createObjectURL(f.blob); objectUrls.push(url); }
     const d = document.createElement("div"); d.className = "item";
     const media = f.type.startsWith("image/") ? `<img src="${url}" alt="">` : `<video src="${url}" muted preload="metadata"></video>`;
     d.innerHTML = `${media}<button class="del" title="Delete">✕</button><div class="meta"></div>`;
     d.querySelector(".meta").textContent = `${f.name} · ${new Date(f.at).toLocaleDateString()}`;
     d.querySelector("img,video").onclick = () => openLightbox(f, url);
     d.querySelector(".del").onclick = async () => {
-      if (!confirm(`Delete "${f.name}"?`)) return;
-      await tx("files", "readwrite", s => s.delete(f.id));
-      await addLog(f.folder, "Deleted"); refreshAll();
+      if (!confirm(`Delete "${f.name}"?` + (MODE === "cloud" ? " It will be removed from Azure and all your devices." : ""))) return;
+      try { await removeFile(f); } catch (e) { setSync("✖ " + e.message, false); }
+      refreshAll();
     };
     g.appendChild(d);
   }
@@ -483,17 +600,40 @@ function renderLog(){
   $("sLast").textContent = opens.length ? opens.sort((a,b) => b.at - a.at)[0].folder : "—";
 }
 
-async function refreshAll(){
-  const [files, log] = await Promise.all([allFiles(), allLog()]);
-  logCache = log;
+let refreshing = null, logSig = "";
+function refreshAll(){
+  // Coalesce overlapping refreshes (auto-sync + clicks).
+  if (!refreshing) refreshing = doRefresh().catch(e => setSync("✖ Sync problem: " + e.message, false)).finally(() => refreshing = null);
+  return refreshing;
+}
+async function doRefresh(){
+  const [files, log] = await Promise.all([listFiles(), listLog()]);
   FOLDERS.forEach(f => { const n = files.filter(x => x.folder === f).length; $("cnt-" + f).textContent = `${n} file${n === 1 ? "" : "s"}`; });
   await renderGallery(files);
-  renderLog(); drawChart();
+  const sig = log.length + ":" + (log.length ? Math.max(...log.map(l => l.at)) : 0);
+  if (sig !== logSig || !chart) { logSig = sig; logCache = log; renderLog(); drawChart(); }
+  if (MODE === "cloud") {
+    $("lastSync").textContent = "Last synced " + new Date().toLocaleTimeString();
+    const local = await localFiles().catch(() => []);
+    $("migrateBtn").classList.toggle("hidden", !local.length);
+    $("migrateBtn").textContent = `⬆️ Move ${local.length} file(s) saved on this device to Azure`;
+  }
 }
 
 /* ---------------- Start ---------------- */
-const saved = localStorage.getItem("ra_user");
-if (saved) showApp(JSON.parse(saved)); else initGoogle();
+(async () => {
+  // When the Node server is running (Azure), cloud sync is on. With serve.ps1 there is no API, so stay local.
+  try {
+    const cfg = await (await fetch("/api/config", { cache: "no-store" })).json();
+    if (cfg.cloud) { MODE = "cloud"; serverClientId = cfg.clientId; }
+  } catch {}
+  if (MODE === "cloud") {
+    try { return showApp(await api("/api/me")); } catch {}
+    return initGoogle();
+  }
+  const saved = localStorage.getItem("ra_user");
+  if (saved) showApp(JSON.parse(saved)); else initGoogle();
+})();
 </script>
 </body>
 </html>
